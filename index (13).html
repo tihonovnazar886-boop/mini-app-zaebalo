@@ -1,0 +1,1324 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Newer Shop</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Orbitron', monospace;
+            background-image: url('https://images.unsplash.com/photo-1462331940025-496dfbfc7564?ixlib=rb-4.0.3&auto=format&fit=crop&w=2070&q=80');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            color: #fff;
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            position: relative;
+        }
+        
+        #particles-js {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+        
+        .container, .auth-container, .admin-modal, .users-modal, .action-modal, .promo-modal, .inventory-content {
+            max-width: 400px;
+            width: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 0 50px rgba(0, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            z-index: 1;
+            position: relative;
+        }
+        
+        .auth-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        
+        #adminModal, #usersModal, #actionModal, #promoModal, #promoActivationModal, #eventModal, #casesModal, #inventoryModal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            padding: 20px;
+            overflow-y: auto;
+            animation: modalFadeIn 0.3s;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .admin-modal, .users-modal, .action-modal, .promo-modal, .inventory-content {
+            margin: 0;
+            max-height: 80vh;
+            overflow-y: auto;
+            border: 2px solid #00ffff;
+            transition: transform 0.3s ease-in-out;
+        }
+        
+        .admin-modal:hover, .users-modal:hover, .action-modal:hover, .promo-modal:hover, .inventory-content:hover {
+            transform: scale(1.02);
+        }
+        
+        .admin-input, .action-input, .promo-input {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 12px;
+            border: 1px solid #00ffff;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.6);
+            color: #fff;
+            font-family: 'Orbitron', monospace;
+            transition: border-color 0.3s;
+        }
+        
+        .admin-input:focus, .action-input:focus, .promo-input:focus {
+            border-color: #ffd700;
+            outline: none;
+        }
+        
+        .admin-btn, .action-btn, .promo-btn, .auth-btn, .nav-btn, .open-btn, .sell-btn, .open-case-btn, .close-btn {
+            width: 100%;
+            background: linear-gradient(45deg, #ff4444, #ff7777);
+            border: none;
+            border-radius: 10px;
+            padding: 12px;
+            color: #fff;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 15px rgba(255, 68, 68, 0.5);
+            margin-bottom: 10px;
+        }
+        
+        .nav-btn {
+            background: linear-gradient(45deg, #00ffff, #ff00ff);
+            color: #000;
+        }
+        
+        .sell-btn, .open-case-btn {
+            width: auto;
+            padding: 8px 12px;
+            font-size: 0.9em;
+        }
+        
+        .open-case-btn {
+            background: linear-gradient(45deg, #4ecdc4, #ff6b6b);
+        }
+        
+        .close-btn {
+            background: #ff4444;
+        }
+        
+        .admin-btn:hover, .action-btn:hover, .promo-btn:hover, .auth-btn:hover, .nav-btn:hover, .open-btn:hover, .sell-btn:hover, .open-case-btn:hover, .close-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 20px rgba(255, 68, 68, 0.8);
+        }
+        
+        .user-item {
+            padding: 12px;
+            border-bottom: 1px solid #00ffff;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .user-item:hover {
+            background: rgba(0, 255, 255, 0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            font-size: 1.6em;
+            font-weight: 900;
+            color: #00ffff;
+            text-shadow: 0 0 15px #00ffff, 0 0 25px #00ffff;
+            margin-bottom: 20px;
+            animation: glow 1.5s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff; }
+            to { text-shadow: 0 0 20px #00ffff, 0 0 30px #00ffff; }
+        }
+        
+        #balance {
+            text-align: center;
+            font-size: 1.3em;
+            font-weight: 700;
+            color: #ffd700;
+            margin-bottom: 15px;
+            text-shadow: 0 0 10px #ffd700;
+        }
+        
+        .nav-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .section {
+            margin-bottom: 20px;
+        }
+        
+        .clicker-btn {
+            width: 100%;
+            height: 90px;
+            background: linear-gradient(45deg, #ff00ff, #00ffff);
+            border: none;
+            border-radius: 15px;
+            font-size: 1.6em;
+            font-weight: 700;
+            color: #000;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 20px rgba(255, 0, 255, 0.7);
+        }
+        
+        .clicker-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(255, 0, 255, 0.9);
+        }
+        
+        .clicker-btn:active {
+            transform: scale(0.95);
+            animation: pulse 0.5s;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(0.95); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(0.95); }
+        }
+        
+        .cases-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        
+        .case-card {
+            background: linear-gradient(135deg, #4a0e4a, #1a1a2e);
+            border: 2px solid #00ffff;
+            border-radius: 12px;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.4);
+            transform: perspective(500px) rotateY(0deg);
+        }
+        
+        .case-card:hover {
+            transform: perspective(500px) rotateY(10deg);
+            box-shadow: 0 0 25px rgba(0, 255, 255, 0.7);
+        }
+        
+        .case-icon {
+            font-size: 1.5em;
+            margin-bottom: 5px;
+        }
+        
+        .case-title {
+            font-size: 0.8em;
+            font-weight: 700;
+            color: #00ffff;
+            margin-bottom: 5px;
+        }
+        
+        .case-price {
+            font-size: 0.7em;
+            color: #ffd700;
+        }
+        
+        .exclusive-tag {
+            font-size: 0.6em;
+            color: #ffd700;
+            font-weight: bold;
+            text-shadow: 0 0 5px #ffd700;
+        }
+        
+        #result {
+            text-align: center;
+            font-size: 1em;
+            font-weight: 700;
+            color: #ffd700;
+            margin-top: 10px;
+            min-height: 80px;
+            padding: 10px;
+            background: rgba(255, 215, 0, 0.1);
+            border-radius: 10px;
+            border: 1px solid #ffd700;
+        }
+        
+        .tg-gift {
+            font-size: 3em;
+            margin-top: 10px;
+            animation: giftPop 0.5s;
+        }
+        
+        @keyframes giftPop {
+            0% { transform: scale(0); }
+            80% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        
+        .inventory-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            border-bottom: 1px solid #00ffff;
+            transition: all 0.3s;
+        }
+        
+        .inventory-item:hover {
+            background: rgba(0, 255, 255, 0.1);
+        }
+        
+        .footer {
+            text-align: center;
+            font-size: 0.6em;
+            color: #fff;
+            opacity: 0.3;
+            margin-top: 20px;
+            text-shadow: 0 0 5px #00ffff;
+        }
+        
+        #eventModal .clicker-counter {
+            text-align: left;
+            font-size: 1.2em;
+            color: #ffd700;
+            margin-bottom: 15px;
+        }
+
+        #eventModal .event-clicker-btn {
+            width: 100%;
+            height: 100px;
+            background: linear-gradient(45deg, #ff00ff, #00ffff);
+            border: none;
+            border-radius: 15px;
+            font-size: 1.8em;
+            font-weight: 700;
+            color: #000;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 20px rgba(255, 0, 255, 0.7);
+            margin-bottom: 20px;
+        }
+
+        #eventModal .event-clicker-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(255, 0, 255, 0.9);
+        }
+
+        #eventModal .event-clicker-btn:active {
+            transform: scale(0.95);
+            animation: pulse 0.5s;
+        }
+    </style>
+</head>
+<body>
+    <div id="particles-js"></div>
+    <div class="auth-container" id="authScreen">
+        <h1>🌌 Newer Shop 🌌</h1>
+        <button class="auth-btn" onclick="startGame()">Начать!</button>
+        <button class="auth-btn" onclick="showAdminModal()">Администратор</button>
+        <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+    </div>
+    <div class="container" id="mainScreen" style="display: none;">
+        <h1>🌌 Newer Shop 🌌</h1>
+        <div id="balance">Баланс: 0 ⭐️</div>
+        <div class="nav-buttons">
+            <button class="nav-btn" onclick="showInventory()">📦 Инвентарь</button>
+            <button class="nav-btn" id="promoBtn" onclick="showPromoModal()" style="display: none;">🎁 Создать промо</button>
+            <button class="nav-btn" id="usersBtn" onclick="showUsers()" style="display: none;">👥 Пользователи</button>
+            <button class="nav-btn" onclick="showPromoActivation()">🎁 Активировать промо</button>
+            <button class="nav-btn" onclick="showCases()">📦 Кейсы</button>
+            <button class="nav-btn" onclick="showEventModal()">🎉 Event</button>
+        </div>
+        
+        <div class="section">
+            <h2 style="text-align: center; color: #00ffff; margin-bottom: 10px;">Мини-Кликер</h2>
+            <button class="clicker-btn" onclick="clickStar()">🖱️ Кликни за 0.1 ⭐️</button>
+        </div>
+        
+        <div class="section">
+            <h2 style="text-align: center; color: #00ffff; margin-bottom: 10px;">Выбери Кейс</h2>
+            <div class="cases-grid">
+                <div class="case-card" onclick="buyCase('gift')">
+                    <div class="case-icon">🎁</div>
+                    <div class="case-title">Подарочный Кейс</div>
+                    <div class="case-price">10 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('nft')">
+                    <div class="case-icon">🖼️</div>
+                    <div class="case-title">NFT Кейс</div>
+                    <div class="case-price">1000 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('golden_eye')">
+                    <div class="case-icon">🪙</div>
+                    <div class="case-title">Золотой Глаз</div>
+                    <div class="case-price">50 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('mystic')">
+                    <div class="case-icon">🦄</div>
+                    <div class="case-title">Мистический Кейс</div>
+                    <div class="case-price">15 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('cosmic')">
+                    <div class="case-icon">🚀</div>
+                    <div class="case-title">Космический Кейс</div>
+                    <div class="case-price">30 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('legendary')">
+                    <div class="case-icon">👑</div>
+                    <div class="case-title">Легендарный Кейс</div>
+                    <div class="case-price">100 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('fire')">
+                    <div class="case-icon">🔥</div>
+                    <div class="case-title">Огненный Кейс</div>
+                    <div class="case-price">35 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('sea')">
+                    <div class="case-icon">🐳</div>
+                    <div class="case-title">Морской Кейс</div>
+                    <div class="case-price">12 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('retro')">
+                    <div class="case-icon">📼</div>
+                    <div class="case-title">Ретро Кейс</div>
+                    <div class="case-price">18 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('fantasy')">
+                    <div class="case-icon">🧝‍♂️</div>
+                    <div class="case-title">Фэнтези Кейс</div>
+                    <div class="case-price">40 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('ultra')">
+                    <div class="case-icon">🌟</div>
+                    <div class="case-title">Ультра Кейс</div>
+                    <div class="case-price">200 ⭐️</div>
+                </div>
+                <div class="case-card" onclick="buyCase('durov')">
+                    <div class="case-icon">👨‍💻</div>
+                    <div class="case-title">Кейс Дурова</div>
+                    <div class="case-price">500 ⭐️</div>
+                    <div class="exclusive-tag">Ексклюзив</div>
+                </div>
+                <div class="case-card" onclick="buyCase('mega_victory')">
+                    <div class="case-icon">🌟</div>
+                    <div class="case-title">Мега Везда</div>
+                    <div class="case-price">20000 ⭐️</div>
+                    <div class="exclusive-tag">Секретный</div>
+                </div>
+                <div class="case-card" onclick="buyCase('labuba')">
+                    <div class="case-icon">🎨</div>
+                    <div class="case-title">Лабуба Кейс</div>
+                    <div class="case-price">3000 ⭐️</div>
+                    <div class="exclusive-tag">Ексклюзив</div>
+                </div>
+            </div>
+        </div>
+        
+        <button class="open-btn" id="openBtn" onclick="openCase()" style="display: none;">Открыть Кейс</button>
+        <div id="result"></div>
+        <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+    </div>
+
+    <div id="inventoryModal" style="display: none;">
+        <div class="inventory-content">
+            <h2 style="text-align: center; color: #00ffff;">Инвентарь</h2>
+            <div id="inventoryList"></div>
+            <button class="close-btn" onclick="closeInventory()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <div id="casesModal" style="display: none;">
+        <div class="inventory-content">
+            <h2 style="text-align: center; color: #00ffff;">Купленные Кейсы</h2>
+            <div id="casesList"></div>
+            <button class="close-btn" onclick="closeCases()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <div id="adminModal" style="display: none;">
+        <div class="admin-modal">
+            <h2 style="text-align: center; color: #00ffff;">Админ-авторизация</h2>
+            <input type="text" id="adminLogin" class="admin-input" placeholder="Логин">
+            <input type="password" id="adminPassword" class="admin-input" placeholder="Пароль">
+            <button class="admin-btn" onclick="adminAuthorize()">Войти</button>
+            <button class="close-btn" onclick="closeAdminModal()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <div id="usersModal" style="display: none;">
+        <div class="users-modal">
+            <h2 style="text-align: center; color: #00ffff;">Пользователи</h2>
+            <div id="usersList"></div>
+            <button class="close-btn" onclick="closeUsers()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <div id="actionModal" style="display: none;">
+        <div class="action-modal">
+            <h2 style="text-align: center; color: #00ffff;">Управление пользователем <span id="selectedUser"></span></h2>
+            <button class="action-btn" onclick="banUser()">Бан</button>
+            <button class="action-btn" onclick="showAddStars()">Выдать звёзды</button>
+            <button class="action-btn" onclick="resetUser()">Обнулить</button>
+            <div id="addStarsPanel" style="display: none;">
+                <input type="number" id="starsAmount" class="action-input" placeholder="Количество звёзд">
+                <button class="action-btn" onclick="addStars()">Подтвердить</button>
+            </div>
+            <button class="close-btn" onclick="closeActionModal()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <div id="promoModal" style="display: none;">
+        <div class="promo-modal">
+            <h2 style="text-align: center; color: #00ffff;">Создание промокода</h2>
+            <input type="text" id="promoName" class="promo-input" placeholder="Название промокода">
+            <input type="number" id="promoAmount" class="promo-input" placeholder="Количество звёзд (или 0 для кейса/подарка)">
+            <select id="promoType" class="promo-input">
+                <option value="stars">Звёзды</option>
+                <option value="case">Кейс</option>
+                <option value="gift">Подарок</option>
+            </select>
+            <input type="number" id="promoActivations" class="promo-input" placeholder="Количество активаций">
+            <button class="promo-btn" onclick="createPromo()">Создать</button>
+            <button class="close-btn" onclick="closePromoModal()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <div id="promoActivationModal" style="display: none;">
+        <div class="promo-modal">
+            <h2 style="text-align: center; color: #00ffff;">Активация промокода</h2>
+            <input type="text" id="promoCode" class="promo-input" placeholder="Введите промокод">
+            <button class="promo-btn" onclick="activatePromo()">Активировать</button>
+            <button class="close-btn" onclick="closePromoActivationModal()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <div id="eventModal" style="display: none;">
+        <div class="container">
+            <h2 style="text-align: center; color: #00ffff;">Мини-Игра: Событие</h2>
+            <div class="clicker-counter" id="clickCounter">Осталось кликов до Мега Звезды: 200</div>
+            <button class="event-clicker-btn" onclick="eventClick()">Кликни за Подарок! 🎉</button>
+            <div id="eventResult"></div>
+            <button class="close-btn" onclick="closeEventModal()">Закрыть</button>
+            <div class="footer">Все права пользователя защищены ООО NewerShop.Qwer</div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // Глобальные переменные
+        let balance = 0;
+        let selectedCase = null;
+        let userId = null;
+        let inventory = [];
+        let boughtCases = [];
+        let isAdmin = false;
+        let usersList = [];
+        let selectedUserId = null;
+        let clickCount = 0;
+
+        // DOM элементы
+        const balanceEl = document.getElementById('balance');
+        const resultEl = document.getElementById('result');
+        const openBtn = document.getElementById('openBtn');
+        const inventoryModal = document.getElementById('inventoryModal');
+        const casesModal = document.getElementById('casesModal');
+        const inventoryList = document.getElementById('inventoryList');
+        const casesList = document.getElementById('casesList');
+        const authScreen = document.getElementById('authScreen');
+        const mainScreen = document.getElementById('mainScreen');
+        const adminModal = document.getElementById('adminModal');
+        const usersModal = document.getElementById('usersModal');
+        const usersListEl = document.getElementById('usersList');
+        const actionModal = document.getElementById('actionModal');
+        const selectedUserEl = document.getElementById('selectedUser');
+        const addStarsPanel = document.getElementById('addStarsPanel');
+        const starsAmountEl = document.getElementById('starsAmount');
+        const usersBtn = document.getElementById('usersBtn');
+        const promoBtn = document.getElementById('promoBtn');
+        const promoModal = document.getElementById('promoModal');
+        const promoActivationModal = document.getElementById('promoActivationModal');
+        const eventModal = document.getElementById('eventModal');
+        const clickCounter = document.getElementById('clickCounter');
+        const eventResult = document.getElementById('eventResult');
+
+        const caseNames = {
+            gift: 'Подарочный Кейс',
+            nft: 'NFT Кейс',
+            golden_eye: 'Золотой Глаз',
+            mystic: 'Мистический Кейс',
+            cosmic: 'Космический Кейс',
+            legendary: 'Легендарный Кейс',
+            fire: 'Огненный Кейс',
+            sea: 'Морской Кейс',
+            retro: 'Ретро Кейс',
+            fantasy: 'Фэнтези Кейс',
+            ultra: 'Ультра Кейс',
+            durov: 'Кейс Дурова',
+            mega_victory: 'Мега Везда',
+            labuba: 'Лабуба Кейс'
+        };
+
+        // Инициализация Telegram WebApp
+        function initTelegram() {
+            if (typeof Telegram !== 'undefined' && Telegram.WebApp) {
+                Telegram.WebApp.ready();
+                Telegram.WebApp.expand();
+                return true;
+            } else {
+                console.warn('Telegram WebApp не обнаружен. Запуск в автономном режиме.');
+                return false;
+            }
+        }
+
+        // Инициализация частиц
+        function initParticles() {
+            if (window.particlesJS) {
+                particlesJS('particles-js', {
+                    particles: {
+                        number: { value: 100, density: { enable: true, value_area: 800 } },
+                        color: { value: '#00ffff' },
+                        shape: { type: 'star', stroke: { width: 0, color: '#000000' } },
+                        opacity: { value: 0.5, random: true },
+                        size: { value: 3, random: true },
+                        line_linked: { enable: false },
+                        move: { enable: true, speed: 2, direction: 'none', random: true }
+                    },
+                    interactivity: {
+                        detect_on: 'canvas',
+                        events: { onhover: { enable: true, mode: 'repulse' }, onclick: { enable: true, mode: 'push' } }
+                    }
+                });
+            }
+        }
+
+        // Инициализация экранов и модалок
+        function initializeScreens() {
+            authScreen.style.display = 'block';
+            mainScreen.style.display = 'none';
+            inventoryModal.style.display = 'none';
+            casesModal.style.display = 'none';
+            adminModal.style.display = 'none';
+            usersModal.style.display = 'none';
+            actionModal.style.display = 'none';
+            promoModal.style.display = 'none';
+            promoActivationModal.style.display = 'none';
+            eventModal.style.display = 'none';
+        }
+
+        // Начало игры
+        function startGame() {
+            userId = initTelegram() && Telegram.WebApp.initDataUnsafe.user 
+                ? Telegram.WebApp.initDataUnsafe.user.id 
+                : 'user_' + Date.now();
+            balance = 2000;
+            boughtCases = [];
+            updateBalance();
+            updateCasesList();
+            authScreen.style.display = 'none';
+            mainScreen.style.display = 'block';
+            try {
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'start_game', userId: userId, balance: balance }));
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'get_user_data', userId: userId }));
+                }
+                console.log(`Игра начата: userId ${userId}, баланс ${balance}`);
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+            initParticles();
+        }
+
+        // Показ сообщения об ошибке
+        function showAlert(message) {
+            if (initTelegram()) {
+                Telegram.WebApp.showAlert(message);
+            } else {
+                alert(message);
+            }
+        }
+
+        // Админ-авторизация
+        function showAdminModal() {
+            adminModal.style.display = 'flex';
+        }
+
+        function closeAdminModal() {
+            adminModal.style.display = 'none';
+            document.getElementById('adminLogin').value = '';
+            document.getElementById('adminPassword').value = '';
+        }
+
+        function adminAuthorize() {
+            const login = document.getElementById('adminLogin').value;
+            const password = document.getElementById('adminPassword').value;
+            if ((login === 'Nazar' && password === 'Tihonov') || (login === 'Nastik' && password === 'Pavlenko')) {
+                isAdmin = true;
+                balance = (login === 'Nastik' && password === 'Pavlenko') ? 300000 : 100000000;
+                userId = (login === 'Nastik' && password === 'Pavlenko') ? 'admin_nastik_' + Date.now() : 'admin_' + Date.now();
+                authScreen.style.display = 'none';
+                mainScreen.style.display = 'block';
+                usersBtn.style.display = 'block';
+                promoBtn.style.display = 'block';
+                updateBalance();
+                try {
+                    if (initTelegram()) {
+                        Telegram.WebApp.sendData(JSON.stringify({ action: 'admin_authorize', userId: userId, balance: balance }));
+                    }
+                    console.log('Админ авторизован');
+                } catch (error) {
+                    console.error('Ошибка sendData:', error);
+                    showAlert('Ошибка при отправке данных боту!');
+                }
+                closeAdminModal();
+            } else {
+                showAlert('Неверный логин или пароль!');
+            }
+        }
+
+        // Управление пользователями
+        function showUsers() {
+            try {
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'get_users', userId: userId }));
+                }
+                usersModal.style.display = 'flex';
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+        }
+
+        function closeUsers() {
+            usersModal.style.display = 'none';
+        }
+
+        function showUserActions(userId) {
+            selectedUserId = userId;
+            selectedUserEl.innerText = userId;
+            actionModal.style.display = 'flex';
+        }
+
+        function closeActionModal() {
+            actionModal.style.display = 'none';
+            addStarsPanel.style.display = 'none';
+            starsAmountEl.value = '';
+            selectedUserId = null;
+        }
+
+        function banUser() {
+            if (selectedUserId) {
+                try {
+                    if (initTelegram()) {
+                        Telegram.WebApp.sendData(JSON.stringify({ action: 'ban_user', userId: userId, targetId: selectedUserId }));
+                    }
+                    showAlert(`Пользователь ${selectedUserId} заблокирован!`);
+                    closeActionModal();
+                } catch (error) {
+                    console.error('Ошибка sendData:', error);
+                    showAlert('Ошибка при отправке данных боту!');
+                }
+            }
+        }
+
+        function showAddStars() {
+            addStarsPanel.style.display = 'block';
+        }
+
+        function addStars() {
+            const amount = parseFloat(starsAmountEl.value);
+            if (isNaN(amount) || amount <= 0) {
+                showAlert('Введите корректное количество звёзд!');
+                return;
+            }
+            if (selectedUserId) {
+                try {
+                    if (initTelegram()) {
+                        Telegram.WebApp.sendData(JSON.stringify({ action: 'add_stars', userId: userId, targetId: selectedUserId, amount }));
+                    }
+                    showAlert(`Выдано ${amount} ⭐️ пользователю ${selectedUserId}!`);
+                    closeActionModal();
+                } catch (error) {
+                    console.error('Ошибка sendData:', error);
+                    showAlert('Ошибка при отправке данных боту!');
+                }
+            }
+        }
+
+        function resetUser() {
+            if (selectedUserId) {
+                try {
+                    if (initTelegram()) {
+                        Telegram.WebApp.sendData(JSON.stringify({ action: 'reset_user', userId: userId, targetId: selectedUserId }));
+                    }
+                    showAlert(`Пользователь ${selectedUserId} обнулён!`);
+                    closeActionModal();
+                } catch (error) {
+                    console.error('Ошибка sendData:', error);
+                    showAlert('Ошибка при отправке данных боту!');
+                }
+            }
+        }
+
+        // Промокоды
+        function showPromoModal() {
+            if (!isAdmin) {
+                showAlert('Только администраторы могут создавать промокоды!');
+                return;
+            }
+            promoModal.style.display = 'flex';
+            document.getElementById('promoName').value = '';
+            document.getElementById('promoAmount').value = '';
+            document.getElementById('promoActivations').value = '';
+        }
+
+        function closePromoModal() {
+            promoModal.style.display = 'none';
+        }
+
+        function createPromo() {
+            const name = document.getElementById('promoName').value;
+            const amount = parseFloat(document.getElementById('promoAmount').value);
+            const type = document.getElementById('promoType').value;
+            const activations = parseInt(document.getElementById('promoActivations').value);
+
+            if (!name || isNaN(amount) || isNaN(activations) || activations <= 0) {
+                showAlert('Заполните все поля корректно!');
+                return;
+            }
+
+            try {
+                const data = { action: 'create_promo', userId: userId, name, amount, type, activations };
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify(data));
+                }
+                showAlert(`Промокод ${name} создан!`);
+                closePromoModal();
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+        }
+
+        function showPromoActivation() {
+            promoActivationModal.style.display = 'flex';
+            document.getElementById('promoCode').value = '';
+        }
+
+        function closePromoActivationModal() {
+            promoActivationModal.style.display = 'none';
+        }
+
+        function activatePromo() {
+            const code = document.getElementById('promoCode').value;
+            if (!code) {
+                showAlert('Введите промокод!');
+                return;
+            }
+            try {
+                const data = { action: 'activate_promo', userId: userId, code };
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify(data));
+                }
+                closePromoActivationModal();
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при активации промокода!');
+            }
+        }
+
+        // Кейсы
+        function showCases() {
+            casesModal.style.display = 'flex';
+            updateCasesList();
+        }
+
+        function closeCases() {
+            casesModal.style.display = 'none';
+        }
+
+        function updateCasesList() {
+            casesList.innerHTML = boughtCases.length
+                ? boughtCases.map((item, index) => `<div class="inventory-item">
+                    <span>${caseNames[item.type]} (${item.price} ⭐️)</span>
+                    <button class="open-case-btn" onclick="openBoughtCase(${index})">Открыть</button>
+                </div>`).join('')
+                : '<p style="text-align: center;">Нет непоткрытых кейсов</p>';
+        }
+
+        function openBoughtCase(index) {
+            const caseItem = boughtCases[index];
+            selectedCase = caseItem.type;
+            openCase();
+            boughtCases.splice(index, 1);
+            updateCasesList();
+        }
+
+        // Инвентарь
+        function showInventory() {
+            inventoryModal.style.display = 'flex';
+            updateInventory();
+        }
+
+        function closeInventory() {
+            inventoryModal.style.display = 'none';
+        }
+
+        function updateInventory() {
+            inventoryList.innerHTML = inventory.length
+                ? inventory.map((item, index) => {
+                    const sellPrice = getSellPrice(item);
+                    return `<div class="inventory-item">
+                        <span>${item.gift} (${sellPrice} ⭐️) <span class="tg-gift">${item.gift.split(' ')[0]}</span></span>
+                        <button class="sell-btn" onclick="sellItem(${index})">Продать за ${sellPrice} ⭐️</button>
+                    </div>`;
+                }).join('')
+                : '<p style="text-align: center;">Инвентарь пуст</p>';
+        }
+
+        function getSellPrice(item) {
+            const giftPrices = {
+                '❤️ Сердечко': 30, '🧸 Мишка': 35, '🌹 Роза': 40, '🍫 Шоколадка': 45,
+                '🖼️ Фон профиля': 100, '🌈 Цвет ника': 150, '✨ Эффект сообщения': 200,
+                '🪙 Золотая Монета': 300, '💍 Золотое Кольцо': 350, '🏆 Золотой Кубок': 400,
+                '🦄 Единорог': 200, '🧙‍♂️ Волшебник': 250, '✨ Искры': 300, '🔮 Магический Шар': 200,
+                '🚀 Ракета': 350, '🌌 Галактика': 400, '🪐 Планета': 450, '🌠 Падающая Звезда': 3000,
+                '👑 Корона': 1000, '🦁 Лев': 1500, '⚡️ Молния': 2000, '💎 Бриллиант': 2500,
+                '🔥 Огонь': 350, '🌋 Вулкан': 400, '🕯️ Свеча': 450, '💥 Взрыв': 200,
+                '🐳 Кит': 200, '🐚 Ракушка': 250, '⚓ Якорь': 300, '🪸 Коралл': 150,
+                '📼 Кассета': 200, '🎮 Джойстик': 250, '☎️ Телефон': 300, '📺 Телевизор': 150,
+                '🧝‍♂️ Эльф': 350, '🐉 Дракон': 400, '⚔️ Меч Фэнтези': 200, '🧙‍♀️ Ведьма': 450,
+                '🦚 Павлин': 3500, '🌟 Суперзвезда': 4000, '💫 Вспышка': 4500, '🏰 Замок': 5000,
+                '📱 Премиум 1 месяц': 1000, '📱 Премиум 3 месяца': 2500, '📱 Премиум 6 месяцев': 4000,
+                'Pepe NFT': 3000, 'Doge NFT': 3500, 'Bored Ape': 4000, 'Snob Dog': 4500, 'CryptoPunk': 5000,
+                '📱 Telegram Premium': 6000, '👨‍💻 Золотой Дуров': 2500, '💬 Логотип Telegram': 2000,
+                '🌟 Мега Звезда': 15000, '⭐ Золотая Звезда': 6000,
+                '🟢 Зеленая Лабуба': 4000, '🔴 Красная Лабуба': 4000, '🔵 Синяя Лабуба': 4000,
+                '🟡 Желтая Лабуба': 4000, '⚫ Серая Лабуба': 18000
+            };
+            return giftPrices[item.gift] || Math.floor(item.casePrice * 0.8);
+        }
+
+        function sellItem(index) {
+            const item = inventory[index];
+            const sellPrice = getSellPrice(item);
+            balance += sellPrice;
+            inventory.splice(index, 1);
+            updateBalance();
+            updateInventory();
+            try {
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'sell_item', userId: userId, gift: item.gift, amount: sellPrice }));
+                }
+                showAlert(`Подарок ${item.gift} продан за ${sellPrice} ⭐️`);
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+        }
+
+        // Кликер
+        function clickStar() {
+            balance += 0.1;
+            updateBalance();
+            try {
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'click_star', userId: userId, amount: 0.1 }));
+                }
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+            const btn = event.target;
+            btn.style.transform = 'scale(1.2)';
+            setTimeout(() => { btn.style.transform = 'scale(1)'; }, 100);
+        }
+
+        // Покупка кейса
+        function buyCase(type) {
+            const prices = {
+                gift: 10, nft: 1000, golden_eye: 50, mystic: 15,
+                cosmic: 30, legendary: 100, fire: 35, sea: 12,
+                retro: 18, fantasy: 40, ultra: 200, durov: 500, mega_victory: 20000, labuba: 3000
+            };
+            if (!prices[type]) {
+                console.error(`Ошибка: Кейс ${type} не существует`);
+                showAlert('Ошибка: Неверный кейс!');
+                return;
+            }
+            if (balance < prices[type]) {
+                showAlert(`Недостаточно ⭐️! Нужно ${prices[type]} ⭐️, у вас ${balance.toFixed(1)} ⭐️`);
+                return;
+            }
+            balance -= prices[type];
+            boughtCases.push({type: type, price: prices[type]});
+            updateBalance();
+            updateCasesList();
+            resultEl.innerHTML = `Куплен ${caseNames[type]}! Перейди в "Кейсы" чтобы открыть.`;
+            try {
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'buy_case', userId: userId, type: type, amount: prices[type] }));
+                }
+                console.log(`Отправлено: buy_case ${type} за ${prices[type]} ⭐️`);
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+        }
+
+        // Открытие кейса
+        function openCase() {
+            if (!selectedCase) {
+                showAlert('Сначала выберите кейс!');
+                return;
+            }
+            openBtn.style.display = 'none';
+            let gift, isNft = false;
+            const prices = {
+                gift: 10, nft: 1000, golden_eye: 50, mystic: 15,
+                cosmic: 30, legendary: 100, fire: 35, sea: 12,
+                retro: 18, fantasy: 40, ultra: 200, durov: 500, mega_victory: 20000, labuba: 3000
+            };
+            const casePrice = prices[selectedCase];
+            const getRandomGift = (gifts) => {
+                const totalWeight = gifts.reduce((sum, g) => sum + g.weight, 0);
+                let random = Math.random() * totalWeight;
+                for (const gift of gifts) {
+                    random -= gift.weight;
+                    if (random <= 0) return gift;
+                }
+                return gifts[0];
+            };
+            switch (selectedCase) {
+                case 'gift':
+                    const giftGifts = [
+                        { name: '❤️ Сердечко', weight: 40 },
+                        { name: '🧸 Мишка', weight: 30 },
+                        { name: '🌹 Роза', weight: 20 },
+                        { name: '🍫 Шоколадка', weight: 10 }
+                    ];
+                    gift = getRandomGift(giftGifts).name;
+                    break;
+                case 'nft':
+                    const nftGifts = [
+                        { name: 'Pepe NFT', weight: 20 },
+                        { name: 'Doge NFT', weight: 15 },
+                        { name: 'Bored Ape', weight: 10 },
+                        { name: 'Snob Dog', weight: 5 },
+                        { name: 'CryptoPunk', weight: 2 }
+                    ];
+                    gift = getRandomGift(nftGifts).name;
+                    isNft = true;
+                    break;
+                case 'golden_eye':
+                    const goldenGifts = [
+                        { name: '🪙 Золотая Монета', weight: 40 },
+                        { name: '💍 Золотое Кольцо', weight: 30 },
+                        { name: '🏆 Золотой Кубок', weight: 20 },
+                        { name: '💎 Бриллиант', weight: 10 }
+                    ];
+                    gift = getRandomGift(goldenGifts).name;
+                    break;
+                case 'mystic':
+                    const mysticGifts = [
+                        { name: '🦄 Единорог', weight: 40 },
+                        { name: '🧙‍♂️ Волшебник', weight: 30 },
+                        { name: '✨ Искры', weight: 20 },
+                        { name: '🔮 Магический Шар', weight: 10 }
+                    ];
+                    gift = getRandomGift(mysticGifts).name;
+                    break;
+                case 'cosmic':
+                    const cosmicGifts = [
+                        { name: '🚀 Ракета', weight: 40 },
+                        { name: '🌌 Галактика', weight: 30 },
+                        { name: '🪐 Планета', weight: 20 },
+                        { name: '🌠 Падающая Звезда', weight: 10 }
+                    ];
+                    gift = getRandomGift(cosmicGifts).name;
+                    break;
+                case 'legendary':
+                    const legendaryGifts = [
+                        { name: '👑 Корона', weight: 40 },
+                        { name: '🦁 Лев', weight: 30 },
+                        { name: '⚡️ Молния', weight: 20 },
+                        { name: '💎 Бриллиант', weight: 10 }
+                    ];
+                    gift = getRandomGift(legendaryGifts).name;
+                    break;
+                case 'fire':
+                    const fireGifts = [
+                        { name: '🔥 Огонь', weight: 40 },
+                        { name: '🌋 Вулкан', weight: 30 },
+                        { name: '💥 Взрыв', weight: 20 },
+                        { name: '🕯️ Свеча', weight: 10 }
+                    ];
+                    gift = getRandomGift(fireGifts).name;
+                    break;
+                case 'sea':
+                    const seaGifts = [
+                        { name: '🐳 Кит', weight: 40 },
+                        { name: '🐚 Ракушка', weight: 30 },
+                        { name: '⚓ Якорь', weight: 20 },
+                        { name: '🪸 Коралл', weight: 10 }
+                    ];
+                    gift = getRandomGift(seaGifts).name;
+                    break;
+                case 'retro':
+                    const retroGifts = [
+                        { name: '📼 Кассета', weight: 40 },
+                        { name: '🎮 Джойстик', weight: 30 },
+                        { name: '☎️ Телефон', weight: 20 },
+                        { name: '📺 Телевизор', weight: 10 }
+                    ];
+                    gift = getRandomGift(retroGifts).name;
+                    break;
+                case 'fantasy':
+                    const fantasyGifts = [
+                        { name: '🧝‍♂️ Эльф', weight: 40 },
+                        { name: '🐉 Дракон', weight: 30 },
+                        { name: '⚔️ Меч Фэнтези', weight: 20 },
+                        { name: '🧙‍♀️ Ведьма', weight: 10 }
+                    ];
+                    gift = getRandomGift(fantasyGifts).name;
+                    break;
+                case 'ultra':
+                    const ultraGifts = [
+                        { name: '🦚 Павлин', weight: 40 },
+                        { name: '🌟 Суперзвезда', weight: 30 },
+                        { name: '💫 Вспышка', weight: 20 },
+                        { name: '🏰 Замок', weight: 10 },
+                        { name: '📱 Премиум 6 месяцев', weight: 5 }
+                    ];
+                    gift = getRandomGift(ultraGifts).name;
+                    break;
+                case 'durov':
+                    const durovGifts = [
+                        { name: '📱 Telegram Premium', weight: 50 },
+                        { name: '👨‍💻 Золотой Дуров', weight: 30 },
+                        { name: '💬 Логотип Telegram', weight: 20 }
+                    ];
+                    gift = getRandomGift(durovGifts).name;
+                    break;
+                case 'mega_victory':
+                    const megaGifts = [
+                        { name: '🌟 Суперзвезда', weight: 40 },
+                        { name: '💫 Вспышка', weight: 30 },
+                        { name: '⭐ Золотая Звезда', weight: 20 },
+                        { name: '🌠 Падающая Звезда', weight: 10 }
+                    ];
+                    gift = getRandomGift(megaGifts).name;
+                    break;
+                case 'labuba':
+                    const labubaGifts = [
+                        { name: '🟢 Зеленая Лабуба', weight: 30 },
+                        { name: '🔴 Красная Лабуба', weight: 30 },
+                        { name: '🔵 Синяя Лабуба', weight: 20 },
+                        { name: '🟡 Желтая Лабуба', weight: 10 },
+                        { name: '⚫ Серая Лабуба', weight: 1 }
+                    ];
+                    gift = getRandomGift(labubaGifts).name;
+                    break;
+            }
+            inventory.push({ gift: gift, caseType: selectedCase, isNft: isNft, casePrice: casePrice });
+            updateInventory();
+            resultEl.innerHTML = `Ты выиграл: ${gift}! <span class="tg-gift">${gift.split(' ')[0]}</span>`;
+            try {
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'open_case', userId: userId, type: selectedCase, gift: gift, casePrice: casePrice }));
+                }
+                console.log(`Отправлено: open_case ${selectedCase} с подарком ${gift}`);
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+            selectedCase = null;
+        }
+
+        // Обновление баланса
+        function updateBalance() {
+            balanceEl.innerText = `Баланс: ${balance.toFixed(1)} ⭐️`;
+        }
+
+        // Событие
+        function showEventModal() {
+            eventModal.style.display = 'flex';
+            updateClickCounter();
+        }
+
+        function closeEventModal() {
+            eventModal.style.display = 'none';
+            eventResult.innerHTML = '';
+        }
+
+        function eventClick() {
+            clickCount++;
+            updateClickCounter();
+            try {
+                if (initTelegram()) {
+                    Telegram.WebApp.sendData(JSON.stringify({ action: 'event_click', userId: userId, clickCount: clickCount }));
+                }
+            } catch (error) {
+                console.error('Ошибка sendData:', error);
+                showAlert('Ошибка при отправке данных боту!');
+            }
+        }
+
+        function updateClickCounter() {
+            clickCounter.innerText = `Осталось кликов до Мега Звезды: ${200 - clickCount}`;
+            if (clickCount >= 200) {
+                inventory.push({ gift: '🌟 Мега Звезда' });
+                updateInventory();
+                eventResult.innerHTML = `Поздравляем! Вы выиграли 🌟 Мега Звезда!`;
+                clickCount = 0;
+                try {
+                    if (initTelegram()) {
+                        Telegram.WebApp.sendData(JSON.stringify({ action: 'event_reward', userId: userId, gift: '🌟 Мега Звезда' }));
+                    }
+                } catch (error) {
+                    console.error('Ошибка sendData:', error);
+                    showAlert('Ошибка при отправке данных боту!');
+                }
+            }
+        }
+
+        // Обработка данных от бота
+        if (initTelegram()) {
+            Telegram.WebApp.onEvent('web_app_data', (data) => {
+                try {
+                    const parsedData = JSON.parse(data);
+                    console.log('Получены данные от бота:', parsedData);
+                    if (parsedData.action === 'user_data') {
+                        balance = parsedData.balance || balance;
+                        inventory = parsedData.inventory || inventory;
+                        boughtCases = parsedData.boughtCases || boughtCases;
+                        clickCount = parsedData.clickCount || 0;
+                        updateBalance();
+                        updateInventory();
+                        updateCasesList();
+                        updateClickCounter();
+                    } else if (parsedData.action === 'users_list') {
+                        usersList = parsedData.users || [];
+                        usersListEl.innerHTML = usersList.length
+                            ? usersList.map(user => `<div class="user-item" onclick="showUserActions('${user}')">${user}</div>`).join('')
+                            : '<p style="text-align: center;">Нет зарегистрированных пользователей</p>';
+                    } else if (parsedData.action === 'promo_result') {
+                        if (parsedData.success) {
+                            balance += parsedData.amount || 0;
+                            if (parsedData.gift) inventory.push({ gift: parsedData.gift });
+                            if (parsedData.case) boughtCases.push({ type: parsedData.case, price: prices[parsedData.case] });
+                            updateBalance();
+                            updateInventory();
+                            updateCasesList();
+                            showAlert(parsedData.message || 'Промокод активирован!');
+                        } else {
+                            showAlert(parsedData.message || 'Неверный промокод или лимит исчерпан!');
+                        }
+                    }
+                } catch (error) {
+                    console.error('Ошибка обработки данных от бота:', error);
+                    showAlert('Ошибка получения данных от бота!');
+                }
+            });
+        }
+
+        // Инициализация при загрузке
+        window.addEventListener('load', () => {
+            initializeScreens();
+            initParticles();
+            if (!initTelegram()) {
+                startGame();
+            }
+        });
+    </script>
+</body>
+</html>
